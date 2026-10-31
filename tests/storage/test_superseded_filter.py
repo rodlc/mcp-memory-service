@@ -180,3 +180,20 @@ class TestRecallSupersededFilter:
 
         assert h1 not in hashes, "superseded memory leaked into a time-only recall"
         assert h2 in hashes
+
+
+class TestTagSearchSupersededFilter:
+    """search_memories with tags and no query loads every memory, then filters in Python."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("include, expect_old", [(False, False), (True, True)])
+    async def test_tag_only_search_honours_include_superseded(self, storage, include, expect_old):
+        h1 = await _store(storage, "The build runs on Jenkins", tags=["state:ci"])
+        h2 = await _store(storage, "The build runs on GitHub Actions", tags=["state:ci"])
+        _mark_superseded(storage, h1, h2)
+
+        result = await storage.search_memories(tags=["state:ci"], include_superseded=include)
+        hashes = {m["content_hash"] for m in result["memories"]}
+
+        assert (h1 in hashes) is expect_old
+        assert h2 in hashes

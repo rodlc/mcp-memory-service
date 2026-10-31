@@ -950,6 +950,11 @@ class MemoryStorage(ABC):
         # Default: no-op. Concrete backends override with real implementation.
         return 0
 
+    async def get_superseded_hashes(self, content_hashes: List[str]) -> set:
+        """Return the subset of content_hashes whose superseded_by is set."""
+        # Default: none known. Backends storing superseded_by override this.
+        return set()
+
     async def get_stats(self) -> Dict[str, Any]:
         """Get storage statistics. Override for specific implementations."""
         return {
@@ -1560,6 +1565,12 @@ class MemoryStorage(ABC):
                         if any(tag in result.memory.tags for tag in tags):
                             filtered_results.append(result)
                 results = filtered_results
+
+            # Tag-only and time-only searches load memories without the SQL
+            # superseded filter that the semantic path applies.
+            if not query and not include_superseded and results:
+                superseded = await self.get_superseded_hashes([r.memory.content_hash for r in results])
+                results = [r for r in results if r.memory.content_hash not in superseded]
 
             # Apply agent_id filter (unified metadata.agent_id OR tag agent:<id>)
             if agent_id is not None:

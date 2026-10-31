@@ -343,6 +343,26 @@ class MetadataMixin:
                 await self._run_in_thread(self.conn.rollback)
             return 0
 
+    async def get_superseded_hashes(self, content_hashes: list[str]) -> set[str]:
+        """Return the subset of content_hashes whose superseded_by is set."""
+        if not content_hashes or not self.conn:
+            return set()
+
+        def _query():
+            found = set()
+            for start in range(0, len(content_hashes), 500):
+                chunk = content_hashes[start:start + 500]
+                placeholders = ",".join("?" for _ in chunk)
+                cursor = self.conn.execute(
+                    f"SELECT content_hash FROM memories WHERE content_hash IN ({placeholders}) "
+                    "AND superseded_by IS NOT NULL AND superseded_by != ''",
+                    chunk,
+                )
+                found.update(row[0] for row in cursor.fetchall())
+            return found
+
+        return await self._execute_with_retry(_query)
+
     @staticmethod
     def _effective_confidence(
         confidence: Optional[float],
