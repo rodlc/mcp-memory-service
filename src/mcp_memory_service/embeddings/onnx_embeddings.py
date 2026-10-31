@@ -225,7 +225,8 @@ class ONNXEmbeddingModel:
             snapshot_download(
                 repo_id=self._hf_repo,
                 local_dir=str(self._model_dir),
-                allow_patterns=["model.onnx", "onnx/model.onnx", "tokenizer.json",
+                allow_patterns=["model.onnx", "onnx/model.onnx", "model.onnx_data*",
+                                "onnx/model.onnx_data*", "tokenizer.json",
                                 "tokenizer_config.json", "config.json",
                                 "special_tokens_map.json"],
             )
@@ -359,15 +360,18 @@ class ONNXEmbeddingModel:
             self._model = session
             self._preferred_providers = ["CPUExecutionProvider"]
             outputs = session.run(None, ort_inputs)
-        
-        # Extract embeddings (using mean pooling)
-        last_hidden_states = outputs[0]
-        
-        # Mean pooling with attention mask
-        input_mask_expanded = attention_mask[..., np.newaxis].astype(np.float32)
-        sum_embeddings = np.sum(last_hidden_states * input_mask_expanded, axis=1)
-        sum_mask = np.clip(input_mask_expanded.sum(axis=1), a_min=1e-9, a_max=None)
-        embeddings = sum_embeddings / sum_mask
+
+        output_names = [o.name for o in session.get_outputs()]
+        if "sentence_embedding" in output_names:
+            # Models like EmbeddingGemma apply their own pooling and dense layers;
+            # mean pooling their hidden states yields a different, worse vector.
+            embeddings = outputs[output_names.index("sentence_embedding")]
+        else:
+            last_hidden_states = outputs[0]
+            input_mask_expanded = attention_mask[..., np.newaxis].astype(np.float32)
+            sum_embeddings = np.sum(last_hidden_states * input_mask_expanded, axis=1)
+            sum_mask = np.clip(input_mask_expanded.sum(axis=1), a_min=1e-9, a_max=None)
+            embeddings = sum_embeddings / sum_mask
         
         # Normalize embeddings
         embeddings = embeddings / np.linalg.norm(embeddings, axis=1, keepdims=True)

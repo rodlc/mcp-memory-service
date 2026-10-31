@@ -131,6 +131,42 @@ def test_custom_model_name_is_validated(monkeypatch, bad_name):
         mod.ONNXEmbeddingModel(model_name=bad_name)
 
 
+class _FakeSession:
+    def __init__(self, outputs):
+        self._outputs = outputs
+
+    def get_outputs(self):
+        from types import SimpleNamespace
+        return [SimpleNamespace(name=name) for name in self._outputs]
+
+    def get_providers(self):
+        return ["CPUExecutionProvider"]
+
+    def run(self, _names, _inputs):
+        return list(self._outputs.values())
+
+
+class _FakeTokenizer:
+    def encode_batch(self, texts):
+        from types import SimpleNamespace
+        return [SimpleNamespace(ids=[1, 2], attention_mask=[1, 1], type_ids=[0, 0]) for _ in texts]
+
+
+@pytest.mark.parametrize("outputs, expected", [
+    # A dedicated sentence_embedding output wins over mean pooling of the hidden states
+    ({"last_hidden_state": [[[1.0, 0.0], [1.0, 0.0]]], "sentence_embedding": [[0.0, 2.0]]}, [0.0, 1.0]),
+    ({"last_hidden_state": [[[3.0, 0.0], [3.0, 0.0]]]}, [1.0, 0.0]),
+])
+def test_encode_prefers_sentence_embedding_output(monkeypatch, outputs, expected):
+    import numpy as np
+
+    m = _make_without_io(monkeypatch, "embeddinggemma-300m")
+    m._tokenizer = _FakeTokenizer()
+    m._model = _FakeSession({name: np.array(value, dtype=np.float32) for name, value in outputs.items()})
+    m._input_names = {"input_ids", "attention_mask"}
+    assert m.encode("text").tolist() == [expected]
+
+
 def test_default_model_name_never_validated(monkeypatch):
     """The default model skips validation entirely (backward compatible)."""
     m = _make_without_io(monkeypatch, "all-MiniLM-L6-v2")
