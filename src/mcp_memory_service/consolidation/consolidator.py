@@ -1183,7 +1183,10 @@ class DreamInspiredConsolidator:
                     logger.warning(
                         f"Failed to store compressed version for {result.memory_hash}"
                     )
-            # 'archived' memories are handled by the forgetting engine
+            elif result.action_taken == "archived":
+                # The forgetting engine only writes the archive file; without this the
+                # memory stays live and keeps being returned by search.
+                await self.storage.delete_memory(result.memory_hash)
 
     async def _prune_orphaned_graph_edges(self) -> int:
         """Remove graph edges referencing deleted or non-existent memories (#632).
