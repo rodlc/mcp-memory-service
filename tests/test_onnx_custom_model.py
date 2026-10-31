@@ -167,6 +167,21 @@ def test_encode_prefers_sentence_embedding_output(monkeypatch, outputs, expected
     assert m.encode("text").tolist() == [expected]
 
 
+@pytest.mark.parametrize("files, expected", [
+    ({"tokenizer_config.json": {"model_max_length": 2048}}, 2048),
+    ({"tokenizer_config.json": {"model_max_length": int(1e30)}, "config.json": {"max_position_embeddings": 512}}, 512),
+    ({}, None),
+])
+def test_max_sequence_length_from_model_files(monkeypatch, tmp_path, files, expected):
+    import json
+
+    m = _make_without_io(monkeypatch, "embeddinggemma-300m")
+    m._model_dir = tmp_path
+    for name, content in files.items():
+        (tmp_path / name).write_text(json.dumps(content))
+    assert m._max_sequence_length() == expected
+
+
 def test_default_model_name_never_validated(monkeypatch):
     """The default model skips validation entirely (backward compatible)."""
     m = _make_without_io(monkeypatch, "all-MiniLM-L6-v2")

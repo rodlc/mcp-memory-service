@@ -5,6 +5,7 @@ Based on ONNXMiniLM_L6_V2 implementation.
 """
 
 import hashlib
+import json
 import logging
 import os
 import re
@@ -263,6 +264,22 @@ class ONNXEmbeddingModel:
                 return cand
         return None
 
+    def _max_sequence_length(self) -> Optional[int]:
+        """Model input limit from tokenizer_config.json, else config.json."""
+        for filename, key in (("tokenizer_config.json", "model_max_length"),
+                              ("config.json", "max_position_embeddings")):
+            path = self._model_dir / filename
+            if not path.exists():
+                continue
+            try:
+                value = json.loads(path.read_text()).get(key)
+            except (OSError, ValueError):
+                continue
+            # Tokenizers without a limit report a huge sentinel (int(1e30))
+            if isinstance(value, int) and 0 < value < 1_000_000:
+                return value
+        return None
+
     def _init_model(self):
         """Initialize ONNX model and tokenizer."""
         model_path = self._resolve_model_path()
@@ -289,7 +306,12 @@ class ONNXEmbeddingModel:
         
         # Initialize tokenizer
         self._tokenizer = Tokenizer.from_file(str(tokenizer_path))
-        
+        if not self._is_default_model:
+            max_length = self._max_sequence_length()
+            if max_length:
+                # Past its position limit a model errors out (rotary caches) instead of truncating
+                self._tokenizer.enable_truncation(max_length)
+
         # Get model info
         self.embedding_dimension = self._model.get_outputs()[0].shape[-1]
         # Not every exported model takes token_type_ids (some drop it). Record
