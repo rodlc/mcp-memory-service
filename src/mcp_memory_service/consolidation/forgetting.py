@@ -126,16 +126,17 @@ class ControlledForgettingEngine(ConsolidationBase):
             MCP_QUALITY_RETENTION_HIGH,
             MCP_QUALITY_RETENTION_MEDIUM,
             MCP_QUALITY_RETENTION_LOW_MIN,
-            MCP_QUALITY_RETENTION_LOW_MAX
+            MCP_QUALITY_RETENTION_LOW_MAX,
+            MCP_QUALITY_RETENTION_PROTECTED_MULTIPLIER
         )
 
         candidates = []
         current_time = datetime.now(timezone.utc)
 
         for memory in memories:
-            # Skip protected memories
-            if self._is_protected_memory(memory):
-                continue
+            # Protected memories age out too, only slower: immortality kept stale
+            # conventions alive forever.
+            is_protected = self._is_protected_memory(memory)
 
             # Get relevance score
             relevance_score = score_lookup.get(memory.content_hash)
@@ -147,8 +148,8 @@ class ControlledForgettingEngine(ConsolidationBase):
             can_be_deleted = False
             archive_priority = 3  # Default to low priority
 
-            # Low relevance check
-            if relevance_score.total_score < self.relevance_threshold:
+            # Low relevance check (protected memories exempt)
+            if not is_protected and relevance_score.total_score < self.relevance_threshold:
                 forgetting_reasons.append("low_relevance")
                 archive_priority = min(archive_priority, 2)  # Medium priority
 
@@ -185,6 +186,9 @@ class ControlledForgettingEngine(ConsolidationBase):
                         (quality_score / 0.5) * (MCP_QUALITY_RETENTION_LOW_MAX - MCP_QUALITY_RETENTION_LOW_MIN)
                     )
 
+                if is_protected:
+                    threshold_days *= MCP_QUALITY_RETENTION_PROTECTED_MULTIPLIER
+
                 if days_since_access > threshold_days:
                     forgetting_reasons.append("old_access")
                     self.logger.info(
@@ -213,8 +217,8 @@ class ControlledForgettingEngine(ConsolidationBase):
                     can_be_deleted = True
                     archive_priority = 1
             
-            # Content quality checks
-            if self._is_low_quality_content(memory):
+            # Content quality checks (protected exempt: long documents fall under the unique-word ratio)
+            if not is_protected and self._is_low_quality_content(memory):
                 forgetting_reasons.append("low_quality")
                 archive_priority = min(archive_priority, 2)
             

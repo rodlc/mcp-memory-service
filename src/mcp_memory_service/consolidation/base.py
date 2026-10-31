@@ -31,10 +31,10 @@ def is_protected_memory(memory: Memory) -> bool:
     """Check if a memory is protected from consolidation operations.
 
     Protected memories include:
-    - Memories with critical/important/reference/permanent tags
+    - Memories with milestone/critical/important/reference/convention/permanent tags
     - Mistake notes with failure_count >= 3 (proven error patterns)
     """
-    protected_tags = {'critical', 'important', 'reference', 'permanent'}
+    protected_tags = {'milestone', 'critical', 'important', 'reference', 'convention', 'permanent'}
     if set(memory.tags or []).intersection(protected_tags):
         return True
     # Protect high-value mistake notes (recurring patterns)

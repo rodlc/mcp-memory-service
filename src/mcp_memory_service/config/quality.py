@@ -36,6 +36,7 @@ MCP_QUALITY_RETENTION_HIGH = safe_get_int_env('MCP_QUALITY_RETENTION_HIGH', 365,
 MCP_QUALITY_RETENTION_MEDIUM = safe_get_int_env('MCP_QUALITY_RETENTION_MEDIUM', 180, min_value=1, max_value=3650)  # days for quality 0.5-0.7
 MCP_QUALITY_RETENTION_LOW_MIN = safe_get_int_env('MCP_QUALITY_RETENTION_LOW_MIN', 30, min_value=1, max_value=365)  # minimum days for quality <0.5
 MCP_QUALITY_RETENTION_LOW_MAX = safe_get_int_env('MCP_QUALITY_RETENTION_LOW_MAX', 90, min_value=1, max_value=365)  # maximum days for quality <0.5
+MCP_QUALITY_RETENTION_PROTECTED_MULTIPLIER = safe_get_int_env('MCP_QUALITY_RETENTION_PROTECTED_MULTIPLIER', 3, min_value=2, max_value=20)  # tag-protected memories: 3x covers a seasonal cycle (low ~150d, medium ~540d, high ~1095d)
 
 # Log quality system configuration
 logger.info("Quality System: enabled=%s, provider=%s", MCP_QUALITY_SYSTEM_ENABLED, _sanitize_log_value(MCP_QUALITY_AI_PROVIDER))
