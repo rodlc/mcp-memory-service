@@ -148,12 +148,17 @@ async def rate_memory(
         })
         memory.metadata['rating_history'] = rating_history[-10:]  # Keep last 10 ratings
 
-        # Update memory in storage
-        await storage.update_memory_metadata(
+        rating_fields = (
+            'quality_score', 'computed_quality', 'user_rating', 'user_feedback',
+            'user_rating_timestamp', 'rating_history',
+        )
+        success, message = await storage.update_memory_metadata(
             content_hash=content_hash,
-            updates=memory.metadata,
+            updates={'metadata': {key: memory.metadata[key] for key in rating_fields}},
             preserve_timestamps=True
         )
+        if not success:
+            raise HTTPException(status_code=500, detail=f"Failed to persist rating: {message}")
 
         rating_text = {-1: "thumbs down", 0: "neutral", 1: "thumbs up"}[request.rating]
 

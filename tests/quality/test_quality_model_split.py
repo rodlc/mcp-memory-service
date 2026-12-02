@@ -118,6 +118,63 @@ async def test_rating_preserves_computed_quality(storage):
     assert meta.get("quality_score") == 0.25
 
 
+async def _store_with_string_tags_in_metadata(storage, content):
+    m = Memory(content=content, content_hash=generate_content_hash(content), tags=["__test__"])
+    m.metadata["tags"] = "__test__,legacy"
+    m.metadata["quality_score"] = 0.1886
+    ok, _ = await storage.store(m)
+    assert ok
+    return m.content_hash
+
+
+@pytest.mark.asyncio
+async def test_rate_endpoint_persists_when_metadata_holds_string_tags(storage):
+    """The REST rate route must persist the rating even when metadata carries a
+    legacy comma-string 'tags' key, which the storage refuses as a structural update."""
+    from mcp_memory_service.web.api.quality import rate_memory, RateMemoryRequest
+
+    h = await _store_with_string_tags_in_metadata(storage, "Rated through the REST route.")
+
+    response = await rate_memory(h, RateMemoryRequest(rating=1), storage=storage)
+
+    stored = await storage.get_by_hash(h)
+    assert stored.metadata.get("user_rating") == 1
+    assert stored.metadata.get("quality_score") == response.new_quality_score == 0.9
+    assert stored.tags == ["__test__"]
+
+
+@pytest.mark.asyncio
+async def test_rate_endpoint_raises_500_when_storage_refuses(storage):
+    from fastapi import HTTPException
+    from mcp_memory_service.web.api.quality import rate_memory, RateMemoryRequest
+
+    h = await _store(storage, "Rating refused by storage.", computed=0.5)
+
+    async def _refuse(**kwargs):
+        return False, "refused"
+    storage.update_memory_metadata = _refuse
+
+    with pytest.raises(HTTPException) as raised:
+        await rate_memory(h, RateMemoryRequest(rating=1), storage=storage)
+    assert raised.value.status_code == 500
+
+
+@pytest.mark.asyncio
+async def test_rate_tool_persists_when_metadata_holds_string_tags(storage):
+    from mcp_memory_service.server.handlers.quality import handle_rate_memory
+
+    h = await _store_with_string_tags_in_metadata(storage, "Rated through the MCP tool.")
+
+    class _Srv:
+        async def _ensure_storage_initialized(self):
+            return storage
+    await handle_rate_memory(_Srv(), {"content_hash": h, "rating": 1})
+
+    stored = await storage.get_by_hash(h)
+    assert stored.metadata.get("user_rating") == 1
+    assert stored.metadata.get("quality_score") == 0.9
+
+
 @pytest.mark.asyncio
 async def test_forgetting_reads_computed_not_effective(storage):
     """A thumbs-down de-ranks search but must not change the retention band."""
